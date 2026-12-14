@@ -1,0 +1,58 @@
+name: Android Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Validate and Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate project structure
+        run: python3 Tools/validate_project.py
+
+      - name: Check Unity licensing secrets
+        shell: bash
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          missing=()
+          [[ -n "$UNITY_LICENSE" ]] || missing+=(UNITY_LICENSE)
+          [[ -n "$UNITY_EMAIL" ]] || missing+=(UNITY_EMAIL)
+          [[ -n "$UNITY_PASSWORD" ]] || missing+=(UNITY_PASSWORD)
+          if (( ${#missing[@]} > 0 )); then
+            printf '::error title=Unity secrets missing::Configure repository Actions secrets: %s\n' "${missing[*]}"
+            exit 1
+          fi
+
+      - name: Build with Unity
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: 2022.3.62f1
+          targetPlatform: Android
+          androidExportType: androidPackage
+          buildMethod: StreetRacer.Editor.AndroidBuild.BuildAndroid
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: StreetRacer-Android-APK
+          path: Builds/StreetRacer.apk
+          if-no-files-found: error
+          retention-days: 14
